@@ -44,10 +44,13 @@ const Signup = () => {
             formData.append("file", input.file);
         }
 
+        if (!input.role) {
+            toast.error("Please select a role before signing up.");
+            return;
+        }
         try {
             dispatch(setLoading(true));
             const res = await axios.post(`${USER_API_END_POINT}/register`, formData, {
-                headers: { 'Content-Type': "multipart/form-data" },
                 withCredentials: true,
             });
             if (res.data.success) {
@@ -56,7 +59,8 @@ const Signup = () => {
             }
         } catch (error) {
             console.log(error);
-            toast.error(error.response.data.message);
+            const message = error?.response?.data?.message || 'Signup failed. Please try again.';
+            toast.error(message);
         } finally{
             dispatch(setLoading(false));
         }
@@ -80,7 +84,7 @@ const Signup = () => {
                             value={input.fullname}
                             name="fullname"
                             onChange={changeEventHandler}
-                            placeholder="patel"
+                            placeholder="somya"
                         />
                     </div>
                     <div className='my-2'>
@@ -90,7 +94,7 @@ const Signup = () => {
                             value={input.email}
                             name="email"
                             onChange={changeEventHandler}
-                            placeholder="patel@gmail.com"
+                            placeholder="somya@gmail.com"
                         />
                     </div>
                     <div className='my-2'>
@@ -110,7 +114,7 @@ const Signup = () => {
                             value={input.password}
                             name="password"
                             onChange={changeEventHandler}
-                            placeholder="patel@gmail.com"
+                            placeholder="Enter a secure password"
                         />
                     </div>
                     <div className='flex items-center justify-between'>

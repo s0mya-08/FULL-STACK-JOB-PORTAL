@@ -26,6 +26,9 @@ const userSchema = new mongoose.Schema({
     profile:{
         bio:{type:String},
         skills:[{type:String}],
+        experience:{type:Number, default:0}, // years of experience
+        location:{type:String, default:""},
+        preferredLocations:[{type:String}],
         resume:{type:String}, // URL to resume file
         resumeOriginalName:{type:String},
         company:{type:mongoose.Schema.Types.ObjectId, ref:'Company'}, 

@@ -20,6 +20,8 @@ const UpdateProfileDialog = ({ open, setOpen }) => {
         phoneNumber: user?.phoneNumber || "",
         bio: user?.profile?.bio || "",
         skills: user?.profile?.skills?.map(skill => skill) || "",
+        location: user?.profile?.location || "",
+        experience: user?.profile?.experience || 0,
         file: user?.profile?.resume || ""
     });
     const dispatch = useDispatch();
@@ -41,15 +43,14 @@ const UpdateProfileDialog = ({ open, setOpen }) => {
         formData.append("phoneNumber", input.phoneNumber);
         formData.append("bio", input.bio);
         formData.append("skills", input.skills);
+        formData.append("location", input.location);
+        formData.append("experience", input.experience);
         if (input.file) {
             formData.append("file", input.file);
         }
         try {
             setLoading(true);
             const res = await axios.post(`${USER_API_END_POINT}/profile/update`, formData, {
-                headers: {
-                    'Content-Type': 'multipart/form-data'
-                },
                 withCredentials: true
             });
             if (res.data.success) {
@@ -81,7 +82,7 @@ const UpdateProfileDialog = ({ open, setOpen }) => {
                                 <Label htmlFor="name" className="text-right">Name</Label>
                                 <Input
                                     id="name"
-                                    name="name"
+                                    name="fullname"
                                     type="text"
                                     value={input.fullname}
                                     onChange={changeEventHandler}
@@ -125,6 +126,27 @@ const UpdateProfileDialog = ({ open, setOpen }) => {
                                     id="skills"
                                     name="skills"
                                     value={input.skills}
+                                    onChange={changeEventHandler}
+                                    className="col-span-3"
+                                />
+                            </div>
+                            <div className='grid grid-cols-4 items-center gap-4'>
+                                <Label htmlFor="location" className="text-right">Location</Label>
+                                <Input
+                                    id="location"
+                                    name="location"
+                                    value={input.location}
+                                    onChange={changeEventHandler}
+                                    className="col-span-3"
+                                />
+                            </div>
+                            <div className='grid grid-cols-4 items-center gap-4'>
+                                <Label htmlFor="experience" className="text-right">Experience (years)</Label>
+                                <Input
+                                    id="experience"
+                                    name="experience"
+                                    type="number"
+                                    value={input.experience}
                                     onChange={changeEventHandler}
                                     className="col-span-3"
                                 />

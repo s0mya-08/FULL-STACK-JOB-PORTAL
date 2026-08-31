@@ -14,12 +14,23 @@ export const register = async (req, res) => {
                 success: false
             });
         };
-        const file = req.file;
-        const fileUri = getDataUri(file);
-        const cloudResponse = await cloudinary.uploader.upload(fileUri.content);
 
-        const user = await User.findOne({ email });
-        if (user) {
+        // handle optional profile file
+        const file = req.file;
+        let profilePhotoUrl = "";
+        if (file) {
+            try {
+                const fileUri = getDataUri(file);
+                const cloudResponse = await cloudinary.uploader.upload(fileUri.content);
+                profilePhotoUrl = cloudResponse.secure_url;
+            } catch (err) {
+                console.error('Failed to upload profile image:', err);
+                // continue without profile photo
+            }
+        }
+
+        const userExists = await User.findOne({ email });
+        if (userExists) {
             return res.status(400).json({
                 message: 'User already exist with this email.',
                 success: false,
@@ -34,7 +45,7 @@ export const register = async (req, res) => {
             password: hashedPassword,
             role,
             profile:{
-                profilePhoto:cloudResponse.secure_url,
+                profilePhoto: profilePhotoUrl,
             }
         });
 
@@ -44,6 +55,7 @@ export const register = async (req, res) => {
         });
     } catch (error) {
         console.log(error);
+        return res.status(500).json({ success: false, message: 'Server error' });
     }
 }
 export const login = async (req, res) => {
@@ -92,7 +104,12 @@ export const login = async (req, res) => {
             profile: user.profile
         }
 
-        return res.status(200).cookie("token", token, { maxAge: 1 * 24 * 60 * 60 * 1000, httpsOnly: true, sameSite: 'strict' }).json({
+        return res.status(200).cookie("token", token, {
+            maxAge: 1 * 24 * 60 * 60 * 1000,
+            httpOnly: true,
+            sameSite: 'none',
+            secure: process.env.NODE_ENV === 'production',
+        }).json({
             message: `Welcome back ${user.fullname}`,
             user,
             success: true
@@ -103,7 +120,12 @@ export const login = async (req, res) => {
 }
 export const logout = async (req, res) => {
     try {
-        return res.status(200).cookie("token", "", { maxAge: 0 }).json({
+        return res.status(200).cookie("token", "", {
+            maxAge: 0,
+            httpOnly: true,
+            sameSite: 'none',
+            secure: process.env.NODE_ENV === 'production',
+        }).json({
             message: "Logged out successfully.",
             success: true
         })
@@ -113,14 +135,15 @@ export const logout = async (req, res) => {
 }
 export const updateProfile = async (req, res) => {
     try {
-        const { fullname, email, phoneNumber, bio, skills } = req.body;
+        const { fullname, email, phoneNumber, bio, skills, location, experience } = req.body;
         
         const file = req.file;
         // cloudinary ayega idhar
-        const fileUri = getDataUri(file);
-        const cloudResponse = await cloudinary.uploader.upload(fileUri.content);
-
-
+        let cloudResponse = null;
+        if (file) {
+            const fileUri = getDataUri(file);
+            cloudResponse = await cloudinary.uploader.upload(fileUri.content);
+        }
 
         let skillsArray;
         if(skills){
@@ -141,6 +164,8 @@ export const updateProfile = async (req, res) => {
         if(phoneNumber)  user.phoneNumber = phoneNumber
         if(bio) user.profile.bio = bio
         if(skills) user.profile.skills = skillsArray
+        if(typeof location !== 'undefined') user.profile.location = location
+        if(typeof experience !== 'undefined') user.profile.experience = Number(experience)
       
         // resume comes later here...
         if(cloudResponse){
@@ -167,5 +192,22 @@ export const updateProfile = async (req, res) => {
         })
     } catch (error) {
         console.log(error);
+    }
+}
+
+// search users by name or email (authenticated)
+export const searchUsers = async (req, res) => {
+    try {
+        const q = (req.query.q || '').trim();
+        if (!q) return res.status(200).json({ success: true, users: [] });
+        const regex = new RegExp(q, 'i');
+        const users = await User.find({
+            $or: [{ fullname: regex }, { email: regex }],
+            _id: { $ne: req.id }
+        }).select('_id fullname email profile.profilePhoto role').limit(20);
+        return res.status(200).json({ success: true, users });
+    } catch (err) {
+        console.error(err);
+        return res.status(500).json({ success: false, message: 'Server error' });
     }
 }
