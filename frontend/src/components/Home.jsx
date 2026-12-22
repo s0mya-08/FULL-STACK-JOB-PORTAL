@@ -9,7 +9,7 @@ import { useSelector } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
 
 const Home = () => {
-  useGetAllJobs();
+  const { error } = useGetAllJobs();
   const { user } = useSelector(store => store.auth);
   const navigate = useNavigate();
   useEffect(() => {
@@ -22,7 +22,7 @@ const Home = () => {
       <Navbar />
       <HeroSection />
       <CategoryCarousel />
-      <LatestJobs />
+      <LatestJobs error={error} />
       <Footer />
     </div>
   )

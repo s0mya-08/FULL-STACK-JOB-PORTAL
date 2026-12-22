@@ -1,140 +1,129 @@
 import { Job } from "../models/job.model.js";
+import { Company } from "../models/company.model.js";
 import { User } from "../models/user.model.js";
+import { Application } from "../models/application.model.js";
+import { active, afterCursor, jobFilter, newest, page } from "../utils/listings.js";
+import { cached, invalidate } from "../utils/redis.js";
+import { getEmbedding, jobText } from "../utils/embedding.js";
+import { recommend } from "../utils/recommendations.js";
 
-// admin post krega job
-export const postJob = async (req, res) => {
+export async function saveJob(req, res, next) {
   try {
-    const { title, description, requirements, salary, location, jobType, experience, position, companyId } = req.body;
-    const userId = req.id;
+    const creating = !req.params.id;
+    const job = creating ? new Job({ created_by: req.id }) :
+      await Job.findOne({ _id: req.params.id, created_by: req.id, status: { $ne: "deleted" } }).select("+embedding");
+    if (!job) return res.status(404).json({ success: false, message: "Job not found" });
 
-    // basic presence validation
-    if (!title || !description || typeof requirements === 'undefined' || typeof salary === 'undefined' || !location || !jobType || typeof experience === 'undefined' || typeof position === 'undefined' || !companyId) {
-      return res.status(400).json({
-        message: "Something is missing.",
-        success: false,
-      });
-    }
-
-    // parse numeric fields and validate
-    const salaryNum = Number(salary);
-    const positionNum = Number(position);
-    if (Number.isNaN(salaryNum) || Number.isNaN(positionNum)) {
-      return res.status(400).json({ success: false, message: 'Salary and position must be valid numbers' });
-    }
-
-    const reqArray = typeof requirements === 'string' ? requirements.split(',').map(r => r.trim()).filter(Boolean) : Array.isArray(requirements) ? requirements : [];
-
-    const job = await Job.create({
-      title,
-      description,
-      requirements: reqArray,
-      salary: salaryNum,
-      location,
-      jobType,
-      experienceLevel: experience,
-      position: positionNum,
-      company: companyId,
-      created_by: userId,
-    });
-    return res.status(201).json({
-      message: "New job created successfully.",
-      job,
-      success: true,
-    });
-  } catch (error) {
-    console.error('Error in postJob:', error);
-    return res.status(500).json({ success: false, message: 'Server error' });
-  }
-};
-
-// student k liye
-export const getAllJobs = async (req, res) => {
-  try {
-    const keyword = req.query.keyword || "";
-    const doMatch = req.query.match === "true"; // if true, score and sort by relevance to candidate
-
-    const query = {
-      $or: [
-        { title: { $regex: keyword, $options: "i" } },
-        { description: { $regex: keyword, $options: "i" } },
-      ],
-    };
-
-    let jobs = await Job.find(query).populate({ path: "company" });
-
-    if (!jobs) {
-      return res.status(404).json({
-        message: "Jobs not found.",
-        success: false,
-      });
-    }
-
-    if (doMatch) {
-      // load current user profile
-      const user = await User.findById(req.id);
-      const userSkills = (user?.profile?.skills || []).map((s) => s.toLowerCase());
-      const userLocation = (user?.profile?.location || "").toLowerCase();
-      const userExp = user?.profile?.experience || 0; // optional
-
-      // compute a simple score per job based on skill overlap, location and experience match
-      const scored = jobs.map((job) => {
-        const reqs = (job.requirements || []).map((r) => r.toLowerCase());
-        const skillOverlap = reqs.filter((r) => userSkills.includes(r)).length;
-        const locationMatch = userLocation && job.location && job.location.toLowerCase() === userLocation ? 1 : 0;
-        const experienceMatch = typeof job.experienceLevel === "number" && userExp >= job.experienceLevel ? 1 : 0;
-        const recency = new Date(job.createdAt).getTime();
-
-        // weights: skills most important
-        const score = skillOverlap * 5 + locationMatch * 2 + experienceMatch * 1 + recency / (1000 * 60 * 60 * 24 * 365); // small recency boost
-        return { job, score };
-      });
-
-      scored.sort((a, b) => b.score - a.score);
-      jobs = scored.map((s) => s.job);
+    if (req.method === "DELETE") {
+      job.status = "deleted";
     } else {
-      // default sort by newest
-      jobs = jobs.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      const body = req.body;
+      if (creating || body.companyId !== undefined) {
+        if (typeof body.companyId !== "string" || !await Company.exists({ _id: body.companyId, userId: req.id })) {
+          return res.status(400).json({ success: false, message: "Select one of your companies" });
+        }
+        job.company = body.companyId;
+      }
+      for (const key of ["title", "description", "salary", "location", "jobType", "position", "status"]) {
+        if (body[key] !== undefined) job[key] = body[key];
+      }
+      if (body.experience !== undefined) job.experienceLevel = body.experience;
+      if (creating && body.requirements === undefined) return res.status(400).json({ success: false, message: "Requirements missing" });
+      if (body.requirements !== undefined) {
+        job.requirements = String(body.requirements).split(",").map(s => s.trim()).filter(Boolean);
+      }
+      await job.validate();
+      if (job.status === "active") job.embedding = await getEmbedding(jobText(job), job.embedding);
     }
-
-    return res.status(200).json({ jobs, success: true });
+    await job.save();
+    await invalidate(["jobs", "dashboard:" + req.id]);
+    const data = job.toObject();
+    delete data.embedding;
+    res.status(creating ? 201 : 200).json({ success: true, job: data,
+      message: creating ? "New job created successfully." : "Job updated." });
   } catch (error) {
-    console.log(error);
-    return res.status(500).json({ success: false, message: "Server error" });
+    next(error);
   }
-};
+}
 
-// student
-export const getJobById = async (req, res) => {
+export async function getAllJobs(req, res, next) {
+  const { keyword, company, cursor, match } = req.query;
+  const limit = Number(req.query.limit ?? 20);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    return res.status(400).json({ success: false, message: "Limit must be 1 to 50" });
+  }
+  let filter, boundary;
   try {
-    const jobId = req.params.id;
-    const job = await Job.findById(jobId).populate({ path: "applications" });
-    if (!job) {
-      return res.status(404).json({
-        message: "Jobs not found.",
-        success: false,
+    filter = jobFilter({ keyword, company });
+    boundary = afterCursor(cursor);
+  } catch (error) {
+    return res.status(400).json({ success: false, message: error.message });
+  }
+  try {
+    const params = { keyword, company, limit };
+    let result;
+    if (match === "true") {
+      result = await cached(["jobs", "candidate:" + req.id], params, process.env.RECOMMEND_TTL || 300,
+        () => recommend(req.id, filter, limit));
+      if (!result) return res.status(403).json({ success: false, message: "Student account required" });
+    } else {
+      result = await cached(["jobs"], { ...params, cursor }, process.env.LIST_TTL || 120, async () => {
+        const rows = await Job.find({ $and: [filter, boundary] }).sort(newest).limit(limit + 1)
+          .select("-applications").populate("company", "name logo location").lean();
+        return page(rows, limit);
       });
     }
-    return res.status(200).json({ job, success: true });
+    res.json({ ...result, success: true });
   } catch (error) {
-    console.error('Error in getJobById:', error);
-    return res.status(500).json({ success: false, message: 'Server error' });
+    next(error);
   }
-};
+}
 
-// admin kitne job create kra hai abhi tk
-export const getAdminJobs = async (req, res) => {
+export async function getJobById(req, res, next) {
   try {
-    const adminId = req.id;
-    const jobs = await Job.find({ created_by: adminId }).populate({ path: 'company', createdAt: -1 });
-    if (!jobs) {
-      return res.status(404).json({
-        message: "Jobs not found.",
-        success: false,
-      });
-    }
-    return res.status(200).json({ jobs, success: true });
+    const job = await Job.findOne({ _id: req.params.id, ...active }).populate("applications", "applicant").lean();
+    if (!job) return res.status(404).json({ success: false, message: "Job not found" });
+    res.json({ job, success: true });
   } catch (error) {
-    console.error('Error in getAdminJobs:', error);
-    return res.status(500).json({ success: false, message: 'Server error' });
+    next(error);
   }
-};
+}
+
+export async function getAdminJobs(req, res, next) {
+  try {
+    const jobs = await Job.find({ created_by: req.id, status: { $ne: "deleted" } })
+      .sort({ createdAt: -1 }).populate("company", "name logo location").lean();
+    res.json({ jobs, success: true });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function recruiter(req, res, next) {
+  try {
+    if (!await User.exists({ _id: req.id, role: "recruiter" })) {
+      return res.status(403).json({ success: false, message: "Recruiter account required" });
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function dashboard(req, res, next) {
+  try {
+    const stats = await cached(["dashboard:" + req.id], {}, process.env.DASHBOARD_TTL || 60, async () => {
+      const jobs = await Job.find({ created_by: req.id, status: { $ne: "deleted" } }).select("status").lean();
+      const counts = await Application.aggregate([
+        { $match: { job: { $in: jobs.map(job => job._id) } } },
+        { $group: { _id: "$status", count: { $sum: 1 } } }
+      ]);
+      const applications = { pending: 0, accepted: 0, rejected: 0 };
+      for (const row of counts) applications[row._id] = row.count;
+      return { jobs: jobs.length, active: jobs.filter(job => job.status !== "closed").length, applications };
+    });
+    res.json({ success: true, stats });
+  } catch (error) {
+    next(error);
+  }
+}

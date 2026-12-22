@@ -12,7 +12,6 @@ import useGetAppliedJobs from '@/hooks/useGetAppliedJobs'
 
 // const skills = ["Html", "Css", "Javascript", "Reactjs"]
 const isResume = true;
-
 const Profile = () => {
     useGetAppliedJobs();
     const [open, setOpen] = useState(false);

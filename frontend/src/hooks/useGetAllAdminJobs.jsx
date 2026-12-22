@@ -7,18 +7,21 @@ import { useDispatch } from 'react-redux'
 const useGetAllAdminJobs = () => {
     const dispatch = useDispatch();
     useEffect(()=>{
+        const controller = new AbortController();
+        dispatch(setAllAdminJobs([]));
         const fetchAllAdminJobs = async () => {
             try {
-                const res = await axios.get(`${JOB_API_END_POINT}/getadminjobs`,{withCredentials:true});
+                const res = await axios.get(`${JOB_API_END_POINT}/getadminjobs`,{withCredentials:true, signal:controller.signal});
                 if(res.data.success){
                     dispatch(setAllAdminJobs(res.data.jobs));
                 }
             } catch (error) {
-                console.log(error);
+                if (!axios.isCancel(error)) console.error(error);
             }
         }
         fetchAllAdminJobs();
-    },[])
+        return () => controller.abort();
+    },[dispatch])
 }
 
 export default useGetAllAdminJobs

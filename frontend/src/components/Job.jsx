@@ -1,3 +1,4 @@
+import MatchDetails from './MatchDetails'
 import React from 'react'
 import { Button } from './ui/button'
 import { Bookmark } from 'lucide-react'
@@ -31,7 +32,7 @@ const Job = ({job}) => {
                 </Button>
                 <div>
                     <h1 className='font-medium text-lg'>{job?.company?.name}</h1>
-                    <p className='text-sm text-gray-500'>India</p>
+                    <p className='text-sm text-gray-500'>{job?.location || 'India'}</p>
                 </div>
             </div>
 
@@ -39,6 +40,7 @@ const Job = ({job}) => {
                 <h1 className='font-bold text-lg my-2'>{job?.title}</h1>
                 <p className='text-sm text-gray-600'>{job?.description}</p>
             </div>
+            <MatchDetails match={job?.match} />
             <div className='flex items-center gap-2 mt-4'>
                 <Badge className={'text-blue-700 font-bold'} variant="ghost">{job?.position} Positions</Badge>
                 <Badge className={'text-[#F83002] font-bold'} variant="ghost">{job?.jobType}</Badge>

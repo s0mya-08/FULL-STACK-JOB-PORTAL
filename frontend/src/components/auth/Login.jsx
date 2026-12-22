@@ -19,6 +19,12 @@ const Login = () => {
         role: "",
     });
     const { loading,user } = useSelector(store => store.auth);
+    const [wait, setWait] = useState(0);
+    useEffect(() => {
+        if (!wait) return;
+        const timer = setTimeout(() => setWait(seconds => seconds - 1), 1000);
+        return () => clearTimeout(timer);
+    }, [wait]);
     const navigate = useNavigate();
     const dispatch = useDispatch();
 
@@ -28,6 +34,7 @@ const Login = () => {
 
     const submitHandler = async (e) => {
         e.preventDefault();
+        if (loading || wait) return;
         try {
             dispatch(setLoading(true));
             const res = await axios.post(`${USER_API_END_POINT}/login`, input, {
@@ -42,8 +49,9 @@ const Login = () => {
                 toast.success(res.data.message);
             }
         } catch (error) {
-            console.log(error);
-            toast.error(error.response.data.message);
+            const { status, data } = error.response || {};
+            if (status === 429 && data?.retryAfter) setWait(data.retryAfter);
+            toast.error(data?.message || "Could not reach the server. Please try again.");
         } finally {
             dispatch(setLoading(false));
         }
@@ -107,7 +115,7 @@ const Login = () => {
                         </RadioGroup>
                     </div>
                     {
-                        loading ? <Button className="w-full my-4"> <Loader2 className='mr-2 h-4 w-4 animate-spin' /> Please wait </Button> : <Button type="submit" className="w-full my-4">Login</Button>
+                        loading ? <Button className="w-full my-4"> <Loader2 className='mr-2 h-4 w-4 animate-spin' /> Please wait </Button> : <Button type="submit" disabled={wait > 0} className="w-full my-4">{wait ? "Try again in " + wait + "s" : "Login"}</Button>
                     }
                     <span className='text-sm'>Don't have an account? <Link to="/signup" className='text-blue-600'>Signup</Link></span>
                 </form>

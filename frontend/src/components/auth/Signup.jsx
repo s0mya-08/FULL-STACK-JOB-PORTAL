@@ -39,7 +39,7 @@ const Signup = () => {
         formData.append("email", input.email);
         formData.append("phoneNumber", input.phoneNumber);
         formData.append("password", input.password);
-        formData.append("role", input.role);
+        formData.append("role", input.role);    //formdata/multipart because we also have to send file along with other data , json response cannot send file so we have to use formdata
         if (input.file) {
             formData.append("file", input.file);
         }
@@ -48,11 +48,14 @@ const Signup = () => {
             toast.error("Please select a role before signing up.");
             return;
         }
+        //This is client-side validation.
         try {
             dispatch(setLoading(true));
             const res = await axios.post(`${USER_API_END_POINT}/register`, formData, {
                 withCredentials: true,
+                //now frontend waits here , backend code will execute and then response will be sent to frontend
             });
+
             if (res.data.success) {
                 navigate("/login");
                 toast.success(res.data.message);

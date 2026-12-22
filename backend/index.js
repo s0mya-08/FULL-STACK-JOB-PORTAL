@@ -1,18 +1,21 @@
+import "dotenv/config";
+import { connectRedis } from "./utils/redis.js";
+import { limits, rateLimit } from "./middlewares/rateLimit.js";
 import express from "express";
 import cookieParser from "cookie-parser";
 import cors from "cors";
-import dotenv from "dotenv";
+
 import http from "http";
-import { Server as IOServer } from "socket.io";
+import { attachChat } from "./utils/chatSocket.js";
 import connectDB from "./utils/db.js";
 import userRoute from "./routes/user.route.js";
 import companyRoute from "./routes/company.route.js";
 import jobRoute from "./routes/job.route.js";
 import applicationRoute from "./routes/application.route.js";
 import chatRoute from "./routes/chat.route.js";
-import { Chat } from "./models/chat.model.js";
 
-dotenv.config({});
+
+connectRedis();
 
 const app = express();
 
@@ -39,18 +42,24 @@ const corsOptions = {
     }
   },
   credentials: true,
+  exposedHeaders: ["Retry-After"],
 };
 
 app.use(cors(corsOptions));
 
 const PORT = process.env.PORT || 8000;
 
-// api's
+app.use("/api/v1", rateLimit("general", limits().general, process.env.API_WINDOW || 60));
 app.use("/api/v1/user", userRoute);
 app.use("/api/v1/company", companyRoute);
 app.use("/api/v1/job", jobRoute);
 app.use("/api/v1/application", applicationRoute);
 app.use("/api/v1/chat", chatRoute);
+
+app.use((error, req, res, next) => {
+  const invalid = ["ValidationError", "CastError"].includes(error.name);
+  res.status(invalid ? 400 : 500).json({ success: false, message: invalid ? "Invalid input" : "Server error" });
+});
 
 // create HTTP server and attach socket.io with robust port handling
 const startServer = async (startPort, maxAttempts = 10) => {
@@ -58,46 +67,7 @@ const startServer = async (startPort, maxAttempts = 10) => {
     const portToTry = startPort + i;
     const serverInstance = http.createServer(app);
 
-    // attach socket.io to this server instance
-    const ioInstance = new IOServer(serverInstance, {
-      cors: {
-        origin: "http://localhost:5173",
-        credentials: true,
-      },
-    });
-
-    // register socket handlers
-    ioInstance.on("connection", (socket) => {
-      console.log("Socket connected:", socket.id);
-
-      socket.on("join", ({ room }) => {
-        if (!room) return;
-        socket.join(room);
-        console.log(`Socket ${socket.id} joined room ${room}`);
-      });
-
-      socket.on("send_message", async (payload) => {
-        try {
-          const { chatId, sender, content } = payload;
-          if (!chatId || !sender || !content) return;
-
-          const message = { sender, content, createdAt: new Date() };
-          const chat = await Chat.findByIdAndUpdate(
-            chatId,
-            { $push: { messages: message }, $set: { lastUpdated: new Date() } },
-            { new: true }
-          ).populate("participants", "fullname profile.profilePhoto");
-
-          ioInstance.to(chatId).emit("receive_message", { chatId, message, chat });
-        } catch (err) {
-          console.error("Error saving message:", err);
-        }
-      });
-
-      socket.on("disconnect", () => {
-        console.log("Socket disconnected:", socket.id);
-      });
-    });
+    const ioInstance = attachChat(serverInstance, app, allowedOrigins);
 
     // try to listen on this port
     try {

@@ -1,2 +1,11 @@
 .env
-node_modules
+.env.*
+!.env.example
+node_modules/
+
+# Local HTTP request and response samples
+/login.json
+/login_resp.txt
+/company.json
+/company_resp.txt
+/job.json

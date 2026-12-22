@@ -1,3 +1,4 @@
+import { invalidate } from "../utils/redis.js";
 import { Company } from "../models/company.model.js";
 import getDataUri from "../utils/datauri.js";
 import cloudinary from "../utils/cloudinary.js";
@@ -81,7 +82,8 @@ export const updateCompany = async (req, res) => {
     
         const updateData = { name, description, website, location, logo };
 
-        const company = await Company.findByIdAndUpdate(req.params.id, updateData, { new: true });
+        const company = await Company.findOneAndUpdate({ _id: req.params.id, userId: req.id }, updateData, { new: true });
+        if (company) await invalidate(["jobs"]);
 
         if (!company) {
             return res.status(404).json({

@@ -1,46 +1,17 @@
 import mongoose from "mongoose";
+import { resolveAtlasUri } from "./atlasDns.js";
 
-const localUri = 'mongodb://127.0.0.1:27017/jobportal';
-const atlasUri = process.env.MONGO_ATLAS_URI;
-
-const connectDB = async () => {
-    const tryConnect = async (uri, label) => {
-        try {
-            await mongoose.connect(uri);
-            console.log(`MongoDB connected successfully (${label})`);
-            return true;
-        } catch (error) {
-            console.warn(`MongoDB connection error (${label}):`, error.message || error);
-            return false;
-        }
-    };
-
-    if (process.env.MONGO_URI) {
-        if (await tryConnect(process.env.MONGO_URI, 'MONGO_URI')) {
-            return;
-        }
-        if (atlasUri && atlasUri !== process.env.MONGO_URI) {
-            if (await tryConnect(atlasUri, 'MONGO_ATLAS_URI fallback')) {
-                return;
-            }
-        }
-        if (process.env.MONGO_URI === localUri && atlasUri) {
-            if (await tryConnect(atlasUri, 'MONGO_ATLAS_URI second fallback')) {
-                return;
-            }
-        }
-    } else {
-        if (await tryConnect(localUri, 'local')) {
-            return;
-        }
-        if (atlasUri) {
-            if (await tryConnect(atlasUri, 'MONGO_ATLAS_URI fallback')) {
-                return;
-            }
-        }
+export default async function connectDB() {
+  const primary = process.env.MONGO_URI || "mongodb://127.0.0.1:27017/jobportal";
+  const fallback = process.env.MONGO_ATLAS_URI;
+  for (const uri of new Set([primary, fallback].filter(Boolean))) {
+    try {
+      await mongoose.connect(await resolveAtlasUri(uri));
+      console.log("MongoDB connected successfully");
+      return;
+    } catch (error) {
+      console.warn("MongoDB connection failed", error.name, error.code || "");
     }
-
-    throw new Error('Unable to connect to MongoDB using configured URIs. Please verify your MONGO_URI or MONGO_ATLAS_URI settings.');
-};
-
-export default connectDB;
+  }
+  throw new Error("Unable to connect to MongoDB. Check the configured database URI and network access.");
+}

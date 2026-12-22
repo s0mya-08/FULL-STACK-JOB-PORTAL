@@ -1,6 +1,8 @@
+import { embedding } from "./embedding.js";
 import mongoose from "mongoose";
 
 const userSchema = new mongoose.Schema({
+    embedding,
     fullname: {
         type: String,
         required: true
@@ -28,6 +30,8 @@ const userSchema = new mongoose.Schema({
         skills:[{type:String}],
         experience:{type:Number, default:0}, // years of experience
         location:{type:String, default:""},
+        preferredRoles: [String],
+        projects: [String],
         preferredLocations:[{type:String}],
         resume:{type:String}, // URL to resume file
         resumeOriginalName:{type:String},

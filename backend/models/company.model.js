@@ -24,4 +24,5 @@ const companySchema = new mongoose.Schema({
         required:true
     }
 },{timestamps:true})
+companySchema.index({ userId: 1 });
 export const Company = mongoose.model("Company", companySchema);

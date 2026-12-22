@@ -1,6 +1,9 @@
+import { embedding } from "./embedding.js";
 import mongoose from "mongoose";
 
 const jobSchema = new mongoose.Schema({
+    embedding,
+    status: { type: String, required: true, enum: ["active","closed","deleted"], default: "active" },
     title: {
         type: String,
         required: true
@@ -49,4 +52,9 @@ const jobSchema = new mongoose.Schema({
         }
     ]
 },{timestamps:true});
+jobSchema.index({ status: 1, createdAt: -1, _id: -1 });
+jobSchema.index({ created_by: 1, createdAt: -1 });
+jobSchema.index({ company: 1, status: 1, createdAt: -1, _id: -1 });
+jobSchema.index({ requirements: 1, status: 1, createdAt: -1, _id: -1 },
+    { collation: { locale: "en", strength: 2 } });
 export const Job = mongoose.model("Job", jobSchema);

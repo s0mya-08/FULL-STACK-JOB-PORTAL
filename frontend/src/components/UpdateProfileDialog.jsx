@@ -19,6 +19,8 @@ const UpdateProfileDialog = ({ open, setOpen }) => {
         email: user?.email || "",
         phoneNumber: user?.phoneNumber || "",
         bio: user?.profile?.bio || "",
+        preferredRoles: user?.profile?.preferredRoles?.join(', ') || "",
+        projects: user?.profile?.projects?.join(', ') || "",
         skills: user?.profile?.skills?.map(skill => skill) || "",
         location: user?.profile?.location || "",
         experience: user?.profile?.experience || 0,
@@ -42,6 +44,8 @@ const UpdateProfileDialog = ({ open, setOpen }) => {
         formData.append("email", input.email);
         formData.append("phoneNumber", input.phoneNumber);
         formData.append("bio", input.bio);
+        formData.append("preferredRoles", input.preferredRoles);
+        formData.append("projects", input.projects);
         formData.append("skills", input.skills);
         formData.append("location", input.location);
         formData.append("experience", input.experience);
@@ -72,7 +76,7 @@ const UpdateProfileDialog = ({ open, setOpen }) => {
     return (
         <div>
             <Dialog open={open}>
-                <DialogContent className="sm:max-w-[425px]" onInteractOutside={() => setOpen(false)}>
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[425px]" onInteractOutside={() => setOpen(false)}>
                     <DialogHeader>
                         <DialogTitle>Update Profile</DialogTitle>
                     </DialogHeader>
@@ -129,6 +133,16 @@ const UpdateProfileDialog = ({ open, setOpen }) => {
                                     onChange={changeEventHandler}
                                     className="col-span-3"
                                 />
+                            </div>
+                            <div className='grid grid-cols-4 items-center gap-4'>
+                                <Label htmlFor="preferredRoles" className="text-right">Preferred roles</Label>
+                                <Input id="preferredRoles" name="preferredRoles" value={input.preferredRoles}
+                                    onChange={changeEventHandler} className="col-span-3" placeholder="Backend developer, SDE" />
+                            </div>
+                            <div className='grid grid-cols-4 items-center gap-4'>
+                                <Label htmlFor="projects" className="text-right">Projects</Label>
+                                <Input id="projects" name="projects" value={input.projects} onChange={changeEventHandler}
+                                    className="col-span-3" placeholder="Technical summaries only, no personal details" />
                             </div>
                             <div className='grid grid-cols-4 items-center gap-4'>
                                 <Label htmlFor="location" className="text-right">Location</Label>

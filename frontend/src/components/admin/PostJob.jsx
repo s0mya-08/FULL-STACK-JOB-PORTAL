@@ -11,19 +11,20 @@ import { toast } from 'sonner'
 import { useNavigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 
-const companyArray = [];
+import useGetAllCompanies from "@/hooks/useGetAllCompanies"
 
-const PostJob = () => {
+const PostJob = ({ job, onCancel, onSaved }) => {
+    useGetAllCompanies();
     const [input, setInput] = useState({
-        title: "",
-        description: "",
-        requirements: "",
-        salary: "",
-        location: "",
-        jobType: "",
-        experience: "",
-        position: 0,
-        companyId: ""
+        title: job?.title ?? "",
+        description: job?.description ?? "",
+        requirements: job?.requirements?.join(", ") ?? "",
+        salary: job?.salary ?? "",
+        location: job?.location ?? "",
+        jobType: job?.jobType ?? "",
+        experience: job?.experienceLevel ?? "",
+        position: job?.position ?? 0,
+        companyId: job?.company?._id ?? ""
     });
     const [loading, setLoading]= useState(false);
     const navigate = useNavigate();
@@ -33,24 +34,23 @@ const PostJob = () => {
         setInput({ ...input, [e.target.name]: e.target.value });
     };
 
-    const selectChangeHandler = (value) => {
-        const selectedCompany = companies.find((company)=> company.name.toLowerCase() === value);
-        setInput({...input, companyId:selectedCompany._id});
-    };
-
     const submitHandler = async (e) => {
         e.preventDefault();
+        if (loading) return;
         try {
             setLoading(true);
-            const res = await axios.post(`${JOB_API_END_POINT}/post`, input,{
-                headers:{
-                    'Content-Type':'application/json'
-                },
-                withCredentials:true
-            });
+            const options = { withCredentials: true };
+            const res = job
+                ? await axios.patch(JOB_API_END_POINT + '/' + job._id, input, options)
+                : await axios.post(JOB_API_END_POINT + '/post', input, options);
             if(res.data.success){
                 toast.success(res.data.message);
-                navigate("/admin/jobs");
+                if (job) {
+                    const company = companies.find(item => item._id === input.companyId) || job.company;
+                    onSaved({ ...res.data.job, company });
+                } else {
+                    navigate("/admin/jobs");
+                }
             }
         } catch (error) {
             toast.error(error?.response?.data?.message || 'Something went wrong');
@@ -64,6 +64,7 @@ const PostJob = () => {
             <Navbar />
             <div className='flex items-center justify-center w-screen my-5'>
                 <form onSubmit = {submitHandler} className='p-8 max-w-4xl border border-gray-200 shadow-lg rounded-md'>
+                    {job && <h1 className='mb-4 text-xl font-bold'>Edit job</h1>}
                     <div className='grid grid-cols-2 gap-2'>
                         <div>
                             <Label>Title</Label>
@@ -96,10 +97,10 @@ const PostJob = () => {
                             />
                         </div>
                         <div>
-                            <Label>Salary</Label>
+                            <Label>Salary (LPA)</Label>
                             <Input
                                 type="number"
-                                name="salary"
+                                name="salary" step="any" min="0"
                                 value={input.salary}
                                 onChange={changeEventHandler}
                                 className="focus-visible:ring-offset-0 focus-visible:ring-0 my-1"
@@ -136,7 +137,7 @@ const PostJob = () => {
                             />
                         </div>
                         <div>
-                            <Label>No of Postion</Label>
+                            <Label>Number of positions</Label>
                             <Input
                                 type="number"
                                 name="position"
@@ -147,7 +148,7 @@ const PostJob = () => {
                         </div>
                         {
                             companies.length > 0 && (
-                                <Select onValueChange={selectChangeHandler}>
+                                <Select value={input.companyId} onValueChange={companyId => setInput({ ...input, companyId })}>
                                     <SelectTrigger className="w-[180px]">
                                         <SelectValue placeholder="Select a Company" />
                                     </SelectTrigger>
@@ -156,7 +157,7 @@ const PostJob = () => {
                                             {
                                                 companies.map((company) => {
                                                     return (
-                                                        <SelectItem value={company?.name?.toLowerCase()}>{company.name}</SelectItem>
+                                                        <SelectItem key={company._id} value={company._id}>{company.name}</SelectItem>
                                                     )
                                                 })
                                             }
@@ -167,9 +168,12 @@ const PostJob = () => {
                             )
                         }
                     </div> 
-                    {
-                        loading ? <Button className="w-full my-4"> <Loader2 className='mr-2 h-4 w-4 animate-spin' /> Please wait </Button> : <Button type="submit" className="w-full my-4">Post New Job</Button>
-                    }
+                    <div className="my-4 flex gap-3">
+                        {job && <Button type="button" variant="outline" disabled={loading} onClick={onCancel}>Cancel</Button>}
+                        <Button type="submit" className="flex-1" disabled={loading || !input.companyId}>
+                            {loading ? <Loader2 className="animate-spin" /> : job ? 'Save changes' : 'Post New Job'}
+                        </Button>
+                    </div>
                     {
                         companies.length === 0 && <p className='text-xs text-red-600 font-bold text-center my-3'>*Please register a company first, before posting a jobs</p>
                     }
